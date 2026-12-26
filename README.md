@@ -66,12 +66,17 @@ modal deploy deploy/modal/app.py            # serverless console + API, scales t
 ```bash
 pipx install "git+https://github.com/himanshu748/agentbench"
 
+# try a built-in suite locally from any directory, without a key or server
+# MOCK MODE: results are simulated, not evidence of real model quality
+OPENROUTER_API_KEY="" agentbench run customer-support \
+  --models openai/gpt-4o-mini,anthropic/claude-haiku-4.5 --local
+
 # against a running AgentBench server (default http://localhost:8000)
 AGENTBENCH_URL=http://localhost:8000 agentbench run suites/customer-support.yaml \
   --models openai/gpt-4o-mini,anthropic/claude-haiku-4.5
 
-# or with no server at all, from a repo checkout
-OPENROUTER_API_KEY=sk-or-... python cli/agentbench.py run suites/customer-support.yaml \
+# or with no server at all, using your own suite file and configured key
+agentbench run suites/customer-support.yaml \
   --models openai/gpt-4o-mini,anthropic/claude-haiku-4.5 --local
 ```
 

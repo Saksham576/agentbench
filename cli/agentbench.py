@@ -9,7 +9,7 @@ Usage:
 By default the CLI talks to an AgentBench server at AGENTBENCH_URL
 (default http://localhost:8000), sending AGENTBENCH_TOKEN as a bearer token if the
 server sets AGENTBENCH_API_TOKEN. With --local it runs the backend in-process
-from a repo checkout, using OPENROUTER_API_KEY from the environment.
+from an installation or repo checkout, using OPENROUTER_API_KEY from the environment.
 
 Exit code 0 if every test passes on the recommended model, 1 otherwise
 (so a failing behavior test fails your CI job).
@@ -99,7 +99,7 @@ class HttpApi:
 
 
 class LocalApi:
-    """Runs the FastAPI app in-process; needs a repo checkout and requirements.txt."""
+    """Runs the installed or checkout FastAPI app in-process."""
 
     def __init__(self):
         sys.path.insert(0, str(REPO_ROOT))
@@ -109,8 +109,8 @@ class LocalApi:
             from backend import llm_client
             from backend.main import app
         except ImportError as e:
-            sys.exit(f"{ERR_RED}error{ERR_END} --local needs a checkout of the AgentBench repo with "
-                     f"requirements.txt installed ({e}).")
+            sys.exit(f"{ERR_RED}error{ERR_END} --local needs AgentBench and its backend dependencies. "
+                     f"Install from the AgentBench repository (see README), or install requirements.txt in a checkout ({e}).")
         self.loop = asyncio.new_event_loop()
         self.loop.run_until_complete(llm_client.refresh_models())
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
