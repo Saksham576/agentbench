@@ -35,7 +35,10 @@ def _check_rate(request: Request):
     hits.append(now)
     _ip_hits[ip] = hits
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+_BACKEND_DIR = pathlib.Path(__file__).resolve().parent
+# A wheel bundles these assets beside this module; a checkout keeps them at
+# the project root. Do not depend on where the CLI happened to be launched.
+ROOT = _BACKEND_DIR if (_BACKEND_DIR / "frontend").is_dir() else _BACKEND_DIR.parent
 
 
 @contextlib.asynccontextmanager

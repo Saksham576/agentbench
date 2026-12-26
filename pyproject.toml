@@ -29,7 +29,17 @@ Changelog = "https://github.com/himanshu748/agentbench/blob/main/CHANGELOG.md"
 agentbench = "cli.agentbench:main"
 
 [tool.setuptools]
-packages = ["cli"]
+packages = ["backend", "backend.frontend", "backend.suites", "cli"]
+
+# Keep the source-checkout layout intact while bundling assets underneath the
+# installed backend package, rather than reserving generic top-level packages.
+[tool.setuptools.package-dir]
+"backend.frontend" = "frontend"
+"backend.suites" = "suites"
+
+[tool.setuptools.package-data]
+"backend.frontend" = ["*.html", "*.svg"]
+"backend.suites" = ["*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
