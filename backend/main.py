@@ -59,7 +59,7 @@ SUITES: dict[str, dict] = {}
 
 def _load_builtin_suites():
     for f in sorted((ROOT / "suites").glob("*.yaml")):
-        suite = yaml.safe_load(f.read_text())
+        suite = yaml.safe_load(f.read_text(encoding="utf-8"))
         suite_id = f.stem
         SUITES[suite_id] = {"suite_id": suite_id, **suite}
 
@@ -160,9 +160,7 @@ async def create_run(body: RunIn, request: Request):
     if body.system_prompt:
         suite = {**suite, "system_prompt": body.system_prompt}
     if body.sync:
-        run = await runner.run_sync(suite, models)
-        await storage.save_run(run)
-        return run
+        return await runner.run_sync(suite, models)
     return {"run_id": runner.start_run(suite, models)}
 
 

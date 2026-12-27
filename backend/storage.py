@@ -24,14 +24,11 @@ from . import llm_client  # noqa: F401  (ensures .env is loaded first)
 _DEFAULT = pathlib.Path(__file__).resolve().parent.parent / "data" / "agentbench.db"
 DB_PATH = os.environ.get("AGENTBENCH_DB", str(_DEFAULT))
 REPORTS_DIR = os.environ.get("AGENTBENCH_REPORTS_DIR", "")
+ENABLED = bool(REPORTS_DIR or DB_PATH)
 AFTER_SAVE = None
 ON_MISS = None
 
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-
-
-def enabled() -> bool:
-    return bool(REPORTS_DIR or DB_PATH)
 
 
 def _connect() -> sqlite3.Connection:
@@ -77,7 +74,7 @@ def _save_file(run: dict):
     if path.exists():
         return  # same semantics as INSERT OR IGNORE
     tmp = path.with_name(f".{path.stem}.{uuid.uuid4().hex[:8]}.tmp")
-    tmp.write_text(json.dumps(run))
+    tmp.write_text(json.dumps(run), encoding="utf-8")
     os.replace(tmp, path)  # readers never see a half-written report
 
 
@@ -85,7 +82,7 @@ def _get_file(run_id: str) -> dict | None:
     path = _report_path(run_id)
     if path is None or not path.is_file():
         return None
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _save(run: dict):
@@ -105,7 +102,7 @@ def _get(run_id: str) -> dict | None:
 
 async def save_run(run: dict):
     """Best-effort persist; a storage failure never breaks a benchmark."""
-    if not enabled():
+    if not ENABLED:
         return
     try:
         await asyncio.to_thread(_save, run)
@@ -114,7 +111,7 @@ async def save_run(run: dict):
 
 
 async def get_run(run_id: str) -> dict | None:
-    if not enabled():
+    if not ENABLED:
         return None
     try:
         return await asyncio.to_thread(_get, run_id)

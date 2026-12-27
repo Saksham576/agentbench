@@ -1,4 +1,7 @@
+import asyncio
 import json
+import time
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -51,11 +54,67 @@ def test_sync_run_and_shared_report(client):
     assert shared.status_code == 200 and shared.json()["run_id"] == run["run_id"]
 
 
-def test_shared_report_survives_restart(client):
+@pytest.mark.parametrize("mode", ["sync", "async", "fix-rerun"])
+@pytest.mark.parametrize("persistence", [True, False])
+def test_shared_report_survives_restart(client, monkeypatch, tmp_path, mode, persistence):
+    monkeypatch.setattr(main.storage, "DB_PATH", str(tmp_path / "reports.db"))
+    monkeypatch.setattr(main.storage, "ENABLED", persistence)
+    request = {"suite_id": "hr-policy", "models": ["openai/gpt-4o-mini"]}
+    if mode == "fix-rerun":
+        response = client.post("/api/fix-rerun", json={**request, "fixed_prompt": "Revised prompt"})
+    else:
+        response = client.post("/api/runs", json={**request, "sync": mode == "sync"})
+    assert response.status_code == 200
+    run = response.json()
+    if mode == "async":
+        status_url = f"/api/runs/{run['run_id']}"
+        deadline = time.monotonic() + 5
+        run = client.get(status_url).json()
+        while run["status"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+            run = client.get(status_url).json()
+    assert run["status"] == "done" and run["mock"] is True
+    if mode == "fix-rerun":
+        assert run["system_prompt"] == "Revised prompt"
+
+    report_url = f"/api/shared/{run['run_id']}"
+    assert client.get(report_url).json() == run
+    main.runner.RUNS.clear()  # simulate a restart: lookup must reopen the SQLite file
+    shared = client.get(report_url)
+    if persistence:
+        assert shared.status_code == 200 and shared.json() == run
+    else:
+        assert shared.status_code == 404
+        assert not (tmp_path / "reports.db").exists()
+
+
+def test_failed_run_is_not_persisted(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(main.storage, "DB_PATH", str(tmp_path / "reports.db"))
+    monkeypatch.setattr(main.runner, "_run_one", AsyncMock(side_effect=RuntimeError("test failure")))
     run = client.post("/api/runs", json={"suite_id": "hr-policy",
                                          "models": ["openai/gpt-4o-mini"]}).json()
-    main.runner.RUNS.clear()  # simulate a restart: only SQLite has it now
-    assert client.get(f"/api/shared/{run['run_id']}").json()["suite_name"] == run["suite_name"]
+    assert run["status"] == "error"
+    main.runner.RUNS.clear()
+    assert client.get(f"/api/shared/{run['run_id']}").status_code == 404
+
+
+def test_cancelled_run_is_not_persisted(monkeypatch, tmp_path):
+    monkeypatch.setattr(main.storage, "DB_PATH", str(tmp_path / "reports.db"))
+    monkeypatch.setattr(main.runner, "_run_one", AsyncMock(side_effect=asyncio.CancelledError))
+
+    async def check():
+        suite = main.SUITES["hr-policy"]
+        models = ["openai/gpt-4o-mini"]
+        run_id = main.runner._new_run(suite, models)
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await main.runner.execute_run(run_id, suite, models)
+            assert main.runner.RUNS[run_id]["status"] != "done"
+            assert await main.storage.get_run(run_id) is None
+        finally:
+            main.runner.RUNS.pop(run_id)
+
+    asyncio.run(check())
 
 
 def test_run_rejects_unknown_and_too_many_models(client):
@@ -78,8 +137,6 @@ def test_stream_emits_start_cells_done(client):
 
 
 def test_stream_finishes_when_prompt_suggestion_raises(client, monkeypatch):
-    from unittest.mock import AsyncMock
-
     monkeypatch.setattr(main.judge, "judge", AsyncMock(return_value={
         "pass": False, "reason": "wrong answer", "confidence": 1.0,
     }))

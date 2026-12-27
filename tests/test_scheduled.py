@@ -11,8 +11,7 @@ MODELS = ["openai/gpt-4o-mini", "anthropic/claude-haiku-4.5"]
 
 @pytest.fixture(autouse=True)
 def no_persistence(monkeypatch):
-    monkeypatch.setattr(storage, "REPORTS_DIR", "")
-    monkeypatch.setattr(storage, "DB_PATH", "")
+    monkeypatch.setattr(storage, "ENABLED", False)
 
 
 def test_run_checks_reports_pass_counts_and_state():

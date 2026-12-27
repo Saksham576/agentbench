@@ -37,7 +37,7 @@ def _resolve_suite(ref: str) -> tuple[str, dict]:
         return ref, SUITES[ref]
     path = pathlib.Path(ref)
     if path.suffix in (".yaml", ".yml") and path.is_file():
-        suite = yaml.safe_load(path.read_text())
+        suite = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not (isinstance(suite, dict) and suite.get("system_prompt") and suite.get("tests")):
             raise ValueError(f"{ref}: a suite needs system_prompt and tests")
         return path.stem, {"suite_id": path.stem, **suite}
@@ -110,7 +110,7 @@ async def notify(webhook: str, text: str):
 
 def _load_state(path: pathlib.Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -118,7 +118,7 @@ def _load_state(path: pathlib.Path) -> dict:
 def _save_state(path: pathlib.Path, state: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(state, indent=1))
+    tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
     os.replace(tmp, path)
 
 

@@ -70,7 +70,27 @@ def test_sqlite_backend_still_used_without_reports_dir(tmp_path, monkeypatch):
 
 
 def test_persistence_can_be_disabled(monkeypatch):
-    monkeypatch.setattr(storage, "REPORTS_DIR", "")
-    monkeypatch.setattr(storage, "DB_PATH", "")
-    assert not storage.enabled()
-    assert asyncio.run(storage.get_run("anything")) is None
+    monkeypatch.setattr(storage, "ENABLED", False)
+    asyncio.run(storage.save_run({"run_id": "nope", "suite_name": "S"}))
+    assert asyncio.run(storage.get_run("nope")) is None
+
+
+def test_persistence_is_enabled_by_a_reports_dir_or_a_db_path():
+    # The flag is computed from the environment at import time; check the rule in a fresh process.
+    import os
+    import pathlib
+    import subprocess
+    import sys
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    code = "from backend import storage; print(storage.ENABLED)"
+
+    def enabled(**env):
+        base = {k: v for k, v in os.environ.items() if not k.startswith("AGENTBENCH_")}
+        out = subprocess.run([sys.executable, "-c", code], cwd=root, env={**base, **env},
+                             capture_output=True, text=True, timeout=60, check=True)
+        return out.stdout.strip() == "True"
+
+    assert enabled(AGENTBENCH_DB="") is False
+    assert enabled(AGENTBENCH_DB="/tmp/x.db") is True
+    assert enabled(AGENTBENCH_DB="", AGENTBENCH_REPORTS_DIR="/tmp/reports") is True

@@ -2,7 +2,7 @@
 import asyncio
 import uuid
 
-from . import llm_client, judge
+from . import llm_client, judge, storage
 
 RUNS: dict[str, dict] = {}  # in-memory; completed runs are also persisted by storage.py
 
@@ -78,6 +78,8 @@ async def execute_run(run_id: str, suite: dict, models: list):
         run["summary"] = _recommend(run["results"], models)
 
         run.update(await prompt_suggestion(suite["system_prompt"], run["results"]))
+        # Let pollers see completion only after the best-effort SQLite write.
+        await storage.save_run({**run, "status": "done"})
         run["status"] = "done"
     except Exception as e:
         run["status"] = "error"
